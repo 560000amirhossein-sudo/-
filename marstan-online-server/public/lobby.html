@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>مارستان | اتاق آنلاین</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 0,#3b290f,#090807 68%);color:#fff0c2;font-family:Tahoma,Arial;display:grid;place-items:center;padding:16px}
+.card{width:min(440px,100%);background:linear-gradient(145deg,#241a0c,#100d08);border:1px solid #80602b;border-radius:20px;padding:22px;box-shadow:0 18px 60px #0009}
+h1{color:#ffc857;text-align:center;margin:0 0 5px;font-size:26px}.sub{text-align:center;color:#a99b7d;font-size:12px;margin:0 0 22px}
+label{display:block;color:#cbb88f;font-size:12px;margin:12px 0 6px}input{width:100%;padding:13px;border-radius:10px;border:1px solid #59421e;background:#090807;color:#fff0c2;font:14px Tahoma;outline:none}input:focus{border-color:#ffc857}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}button{padding:12px 8px;border:1px solid #80602b;border-radius:10px;background:linear-gradient(#3c2b13,#171108);color:#ffc857;font:12px Tahoma;cursor:pointer}button.primary{background:linear-gradient(#ffe09a,#bd7b20);color:#241706;font-weight:bold}button:disabled{opacity:.45;cursor:not-allowed}
+#room{display:none;margin-top:18px;padding:15px;border:1px solid #59421e;border-radius:13px;background:#0d0b08}
+.code{font-size:30px;letter-spacing:7px;text-align:center;color:#ffc857;font-weight:bold;margin:8px 0}
+.players{display:grid;gap:8px;margin:12px 0}.player{display:flex;justify-content:space-between;padding:10px;background:#171209;border-radius:8px;font-size:12px}.status{font-size:11px;color:#a99b7d;text-align:center;min-height:20px;margin-top:12px;line-height:1.8}
+.good{color:#a6e3a1}.bad{color:#ff987c}.muted{color:#a99b7d;font-size:10px;line-height:1.8;text-align:center;margin-top:16px}
+</style>
+</head>
+<body>
+<main class="card">
+<h1>🐉 مارستان آنلاین</h1>
+<p class="sub">اتاق خصوصی برای نبرد دونفره</p>
+<label for="name">نام بازیکن</label><input id="name" maxlength="18" placeholder="مثلاً اژدهای طلایی">
+<div class="actions"><button class="primary" id="create">ساخت اتاق</button><button id="join">ورود با کد</button></div>
+<div id="joinBox" style="display:none"><label for="codeInput">کد اتاق دوستت</label><input id="codeInput" maxlength="6" placeholder="مثلاً A7K2QX" autocapitalize="characters"></div>
+<section id="room">
+<div style="text-align:center;font-size:11px;color:#a99b7d">کد اتاق، برای دوستت بفرست</div>
+<div class="code" id="roomCode">------</div>
+<div class="actions"><button id="copy">کپی کد</button><button id="ready" class="primary">آماده‌ام</button></div>
+<div class="players" id="players"></div>
+<div style="text-align:center;font-size:11px;color:#ffc857" id="roomState">در انتظار بازیکن دوم...</div>
+</section>
+<div class="status" id="status">در حال بررسی اتصال...</div>
+<p class="muted">این مرحله فقط اتصال، ساخت اتاق و آماده‌شدن دو بازیکن را آزمایش می‌کند. فایل اصلی بازی و حالت آفلاین دست‌نخورده می‌مانند.</p>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const WS_URL="wss://marstan-online.onrender.com";
+let ws=null,roomCode="",isReady=false,joined=false;
+function status(message,kind=""){ $("status").textContent=message;$("status").className="status "+kind; }
+function send(type,data={}){if(!ws||ws.readyState!==WebSocket.OPEN){status("اتصال برقرار نیست. صفحه را تازه‌سازی کن.","bad");return;}ws.send(JSON.stringify({type,...data}));}
+function connect(onOpen){
+ if(ws&&ws.readyState===WebSocket.OPEN){onOpen();return;}
+ status("در حال اتصال به سرور مارستان...");
+ ws=new WebSocket(WS_URL);
+ ws.onopen=()=>{status("اتصال به سرور برقرار شد.","good");onOpen();};
+ ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return;}
+  if(m.type==="room_created"||m.type==="room_joined"){joined=true;roomCode=m.room.code;isReady=false;showRoom(m.room);}
+  if(m.type==="room_updated"){showRoom(m.room);}
+  if(m.type==="both_ready"){showRoom(m.room);$("roomState").textContent="هر دو بازیکن آماده‌اند! اتصال اتاق موفق بود.";}
+  if(m.type==="player_disconnected"){showRoom({code:roomCode,players:m.players,status:"waiting"});status("ارتباط بازیکن دیگر قطع شد.","bad");}
+  if(m.type==="error"){status(m.message||"خطای نامشخص","bad");}
+  if(m.type==="left_room"){joined=false;}
+ };
+ ws.onerror=()=>status("اتصال به سرور ناموفق بود. چند لحظه بعد دوباره امتحان کن.","bad");
+ ws.onclose=()=>{if(joined)status("ارتباط با سرور قطع شد. برای اتصال دوباره صفحه را تازه‌سازی کن.","bad");};
+}
+function showRoom(room){
+ $("room").style.display="block";$("joinBox").style.display="none";
+ $("roomCode").textContent=room.code;
+ $("players").innerHTML=(room.players||[]).map((p,i)=>'<div class="player"><span>بازیکن '+(i+1)+' · '+escapeHtml(p.name)+'</span><b class="'+(p.ready?"good":"")+'">'+(p.connected?(p.ready?"آماده":"در انتظار"):"قطع‌شده")+'</b></div>').join("");
+ $("roomState").textContent=(room.players||[]).length<2?"منتظر ورود بازیکن دوم...":(room.players.every(p=>p.ready&&p.connected)?"هر دو آماده‌اند!":"هر دو وارد شدند. آماده شوید.");
+ $("ready").textContent=isReady?"لغو آمادگی":"آماده‌ام";
+ $("ready").className=isReady?"":"primary";
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+$("create").onclick=()=>connect(()=>send("create_room",{name:$("name").value.trim()||"بازیکن"}));
+$("join").onclick=()=>{if($("joinBox").style.display==="none"){$("joinBox").style.display="block";$("codeInput").focus();return;}connect(()=>send("join_room",{name:$("name").value.trim()||"بازیکن",code:$("codeInput").value.trim().toUpperCase()}));};
+$("ready").onclick=()=>{if(!joined)return;isReady=!isReady;send("set_ready",{ready:isReady});$("ready").textContent=isReady?"لغو آمادگی":"آماده‌ام";};
+$("copy").onclick=async()=>{try{await navigator.clipboard.writeText(roomCode);status("کد اتاق کپی شد.","good");}catch{status("کد اتاق: "+roomCode);}};
+$("codeInput").addEventListener("input",e=>e.target.value=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,6));
+</script>
+</body>
+</html>
