@@ -1,4 +1,6 @@
 const http = require("http");
+const fs = require("fs");
+const path = require("path");
 const { WebSocketServer, WebSocket } = require("ws");
 const crypto = require("crypto");
 
@@ -79,6 +81,23 @@ const server = http.createServer((req, res) => {
   } catch {
     res.writeHead(400, { "content-type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ service: "Marstan Online", status: "bad_request" }));
+    return;
+  }
+
+  if (pathname === "/lobby" || pathname === "/lobby/") {
+    fs.readFile(path.join(__dirname, "public", "lobby.html"), (err, html) => {
+      if (err) {
+        res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
+        res.end("Lobby is temporarily unavailable.");
+        return;
+      }
+      res.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff"
+      });
+      res.end(html);
+    });
     return;
   }
 
