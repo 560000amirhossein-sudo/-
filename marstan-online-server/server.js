@@ -73,8 +73,20 @@ function leaveRoom(ws) {
 }
 
 const server = http.createServer((req, res) => {
-  if (req.url === "/" || req.url === "/health") {
-    res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+  let pathname = "/";
+  try {
+    pathname = new URL(req.url, "http://localhost").pathname;
+  } catch {
+    res.writeHead(400, { "content-type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ service: "Marstan Online", status: "bad_request" }));
+    return;
+  }
+
+  if (pathname === "/" || pathname === "/health" || pathname === "/health/") {
+    res.writeHead(200, {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store"
+    });
     res.end(JSON.stringify({
       service: "Marstan Online",
       status: "ok",
@@ -83,8 +95,13 @@ const server = http.createServer((req, res) => {
     }));
     return;
   }
-  res.writeHead(404);
-  res.end("Not found");
+
+  res.writeHead(404, { "content-type": "application/json; charset=utf-8" });
+  res.end(JSON.stringify({
+    service: "Marstan Online",
+    status: "not_found",
+    path: pathname
+  }));
 });
 
 const wss = new WebSocketServer({
